@@ -1,0 +1,368 @@
+package casestudy;
+
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.util.UUID;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.awt.Font;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+
+public class Supermarketbill extends JFrame {
+
+    private static final double CGST_RATE = 0.025; 
+    private static final double SGST_RATE = 0.025; 
+    private static final double DISCOUNT_RATE = 0.05; 
+	private JTextField itemNameField, itemPriceField, itemQuantityField, customerNameField, mobileField, billIdField;
+    private JButton addButton, calculateButton, removeButton, clearButton, generateBillButton;
+    private JTable billTable;
+    private DefaultTableModel tableModel;
+    private JLabel totalLabel;
+    
+    public Supermarketbill() {
+    	
+    	setIconImage(Toolkit.getDefaultToolkit().getImage("C:\\Users\\Sivasankari\\OneDrive\\Pictures\\ORION.jpg"));
+    	setTitle("Orion Billing System");
+        setSize(700, 600);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        tableModel = new DefaultTableModel(new Object[]{"Item", "Price", "Quantity", "Total"}, 0);
+        billTable = new JTable(tableModel);
+        JScrollPane scrollPane = new JScrollPane(billTable);
+
+        itemNameField = new JTextField(15);
+        itemPriceField = new JTextField(10);
+        itemQuantityField = new JTextField(5);
+        customerNameField = new JTextField(15);
+        mobileField = new JTextField(10);
+        billIdField = new JTextField(10);
+        billIdField.setEditable(false);
+        generateBillId();
+        calculateButton = new JButton("=");
+        calculateButton.setBackground(new Color(240, 214, 142));
+        clearButton = new JButton("C");
+        clearButton.setBackground(new Color(32, 214, 223));
+        generateBillButton = new JButton("Generate Bill");
+        generateBillButton.setFont(new Font("Tahoma", Font.BOLD, 11));
+        generateBillButton.setBackground(new Color(224, 158, 204));
+        totalLabel = new JLabel("Total: ₹0.00");
+
+        JPanel inputPanel = new JPanel(new GridLayout(3, 1));
+        JPanel customerPanel = new JPanel();
+        customerPanel.setBackground(new Color(192, 192, 192));
+        customerPanel.add(new JLabel("Name:"));
+        customerPanel.add(customerNameField);
+        customerPanel.add(new JLabel("Mobile No:"));
+        customerPanel.add(mobileField);
+        customerPanel.add(new JLabel("Bill ID:"));
+        customerPanel.add(billIdField);
+
+        JPanel itemPanel = new JPanel();
+        itemPanel.setBackground(new Color(192, 192, 192));
+        itemPanel.add(new JLabel("Item Name:"));
+        itemPanel.add(itemNameField);
+        itemPanel.add(new JLabel("Price:"));
+        itemPanel.add(itemPriceField);
+        itemPanel.add(new JLabel("Quantity:"));
+        itemPanel.add(itemQuantityField);
+
+        JPanel buttonPanel = new JPanel();
+        buttonPanel.setBackground(new Color(192, 192, 192));
+        
+        addButton = new JButton("+");
+        buttonPanel.add(addButton);
+        addButton.setBackground(new Color(0, 128, 0));
+                
+        addButton.addActionListener(e -> addItem());
+        removeButton = new JButton("-");
+        buttonPanel.add(removeButton);
+        removeButton.setBackground(new Color(200, 40, 72));
+        removeButton.addActionListener(e -> removeItem());
+        buttonPanel.add(calculateButton);
+        buttonPanel.add(clearButton);
+        buttonPanel.add(generateBillButton);
+
+        inputPanel.add(customerPanel);
+        inputPanel.add(itemPanel);
+        inputPanel.add(buttonPanel);
+
+        JPanel totalPanel = new JPanel();
+        totalPanel.setBackground(new Color(128, 128, 128));
+        totalPanel.add(totalLabel);
+
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().add(inputPanel, BorderLayout.NORTH);
+        getContentPane().add(scrollPane, BorderLayout.CENTER);
+        getContentPane().add(totalPanel, BorderLayout.SOUTH);
+        clearButton.addActionListener(e -> clearBill());
+        calculateButton.addActionListener(e -> calculateTotal());
+        generateBillButton.addActionListener(e -> generateBill());
+    }
+
+    private void generateBillId() {
+        String billId = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        billIdField.setText(billId);
+    }
+
+    private void addItem() {
+        String name = itemNameField.getText();
+        String priceText = itemPriceField.getText();
+        String quantityText = itemQuantityField.getText();
+
+        if (name.isEmpty() || priceText.isEmpty() || quantityText.isEmpty()) {
+            JOptionPane.showMessageDialog(null, "Please enter all fields.");
+            return;
+        }
+
+        try {
+            double price = Double.parseDouble(priceText);
+            int quantity = Integer.parseInt(quantityText);
+            double total = price * quantity;
+
+            tableModel.addRow(new Object[]{name, price, quantity, total});
+            itemNameField.setText("");
+            itemPriceField.setText("");
+            itemQuantityField.setText("");
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(null, "Invalid price or quantity.");
+        }
+        
+        
+    }
+
+    private void removeItem() {
+        int selectedRow = billTable.getSelectedRow();
+        if (selectedRow != -1) {
+            tableModel.removeRow(selectedRow);
+        } else {
+            JOptionPane.showMessageDialog(null, "Please select an item to remove.");
+        }
+    }
+
+    private void clearBill() {
+        tableModel.setRowCount(0);
+        totalLabel.setText("Total: ₹0.00");
+        generateBillId();
+        
+        customerNameField.setText("");
+        mobileField.setText("");
+    }
+
+    private void calculateTotal() {
+        double grandTotal = 0.0;
+
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            double total = (double) tableModel.getValueAt(i, 3);
+            grandTotal += total;
+        }
+
+        double discount = grandTotal * 0.05;  // 5% Discount
+        double taxableAmount = grandTotal - discount;
+
+        double cgst = taxableAmount * 0.025;  // 2.5% CGST
+        double sgst = taxableAmount * 0.025;  // 2.5% SGST
+
+        double finalTotal = taxableAmount + cgst + sgst;
+
+        totalLabel.setText(String.format("Total: ₹%.2f | CGST: ₹%.2f | SGST: ₹%.2f", finalTotal, cgst, sgst));
+    }
+
+
+
+    private void generateBill() {
+        JTextArea billTextArea = new JTextArea();
+        billTextArea.setFont(new Font("Courier New", Font.BOLD, 14));
+
+        LocalDateTime now = LocalDateTime.now();
+        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+        DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+        String currentDate = now.format(dateFormatter);
+        String currentTime = now.format(timeFormatter);
+        
+        double grandTotal = 0.0;
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            double total = (double) tableModel.getValueAt(i, 3);
+            grandTotal += total;
+        }
+
+        double discount = grandTotal * 0.05;  // 5% Discount
+        double taxableAmount = grandTotal - discount;
+
+        double cgst = taxableAmount * 0.025;  // 2.5% CGST
+        double sgst = taxableAmount * 0.025;  // 2.5% SGST
+
+        double finalTotal = taxableAmount + cgst + sgst;
+
+
+        StringBuilder bill = new StringBuilder();
+        bill.append("---------------------------------------------\n");
+        bill.append("              ORION SUPERMARKET\n");
+        bill.append("          Gandhi Nagar,first street\n");
+        bill.append("              TIRUPPUR - 641603\n");
+        bill.append("                043-665-3546\n");
+        bill.append("---------------------------------------------\n\n");
+
+        bill.append("DATE     : ").append(currentDate).append("    TIME: ").append(currentTime).append("\n");
+        bill.append("NAME     : ").append(customerNameField.getText()).append("\n");
+        bill.append("MOBILENO : ").append(mobileField.getText()).append("\n");
+        bill.append("BILL ID  : ").append(billIdField.getText()).append("\n");
+        bill.append("---------------------------------------------\n");
+        bill.append(String.format("%-20s %-10s %-10s\n", "ITEM", "QUANTITY", "PRICE"));
+        bill.append("---------------------------------------------\n");
+
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            String itemName = tableModel.getValueAt(i, 0).toString();
+            String quantity = tableModel.getValueAt(i, 2).toString();
+            String price = "₹" + String.format("%.2f", tableModel.getValueAt(i, 3));
+
+            bill.append(String.format("%-20s %-10s %-10s\n", itemName, quantity, price));
+        }
+        bill.append("---------------------------------------------\n");
+        bill.append(String.format("                    Subtotal:   ₹%.2f\n", grandTotal));
+        bill.append(String.format("                Discount(5%%):  -₹%.2f\n", discount));
+        bill.append(String.format("              CGST(2.5%% GST):  +₹%.2f\n", cgst));
+        bill.append(String.format("              GGST(2.5%% GST):  +₹%.2f\n", sgst));
+
+        bill.append("---------------------------------------------\n");
+        bill.append(String.format("                        Total:  ₹%.2f\n", finalTotal));
+        bill.append("---------------------------------------------\n");
+        bill.append("            Glad to see you again!\n");
+        bill.append("---------------------------------------------\n");
+        
+        String mobileNumber = mobileField.getText();
+
+        if (!mobileNumber.matches("\\d{10,15}")) {
+            JOptionPane.showMessageDialog(this, "Invalid mobile number! Enter a valid 10-15 digit number.");
+            return;
+        }
+
+        
+        try (Connection connection = DriverManager.getConnection("jdbc:mysql://localhost:3306/supermarket", "root", "Student@123")) {
+
+            String query = "INSERT INTO orionsupermarket (itemName, itemPrice, itemQuantity, customerName, mobile, billId) VALUES (?, ?, ?, ?, ?, ?)";
+            PreparedStatement preparedStatement = connection.prepareStatement(query);
+
+            for (int i = 0; i < tableModel.getRowCount(); i++) {
+                String itemName = tableModel.getValueAt(i, 0).toString();
+                String itemPrice = tableModel.getValueAt(i, 1).toString();
+                String itemQuantity = tableModel.getValueAt(i, 2).toString();
+                
+                preparedStatement.setString(1, itemName);
+                preparedStatement.setString(2, itemPrice);
+                preparedStatement.setString(3, itemQuantity);
+                preparedStatement.setString(4, customerNameField.getText());
+                preparedStatement.setString(5, mobileField.getText());
+                preparedStatement.setString(6, billIdField.getText());
+
+                preparedStatement.executeUpdate();  // Execute for each row
+            }
+
+            JOptionPane.showMessageDialog(this, "Bill details successfully added to the database.");
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Database error: " + e.getMessage());
+        }
+        
+        billTextArea.setText(bill.toString());
+        billTextArea.setEditable(false);
+        JScrollPane scrollPane = new JScrollPane(billTextArea);
+        scrollPane.setPreferredSize(new Dimension(400, 600));
+        int option = JOptionPane.showOptionDialog(
+            null,
+            scrollPane,
+            "Bill Summary",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.INFORMATION_MESSAGE,
+            null,
+            new String[]{"Print Bill"},
+            "Print Bill"
+        );
+        if (option == 0) {
+            printBill(billTextArea);
+        }
+    }
+
+    
+    private void printBill(JTextArea textArea) {
+        try {
+            textArea.print();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}
+class LoginFrame extends JFrame {
+    private JTextField usernameField;
+    private JPasswordField passwordField;
+    private JButton loginButton;
+    public LoginFrame() {
+        setTitle("Login - Billing System");
+        setSize(300, 180);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        
+        setIconImage(Toolkit.getDefaultToolkit().getImage("C:\\Users\\Sivasankari\\OneDrive\\Pictures\\ORION.jpg"));
+        ImageIcon backgroundImage = new ImageIcon("O:\\\\OneDrive\\\\Desktop\\\\logo.jpg"); 
+        JLabel backgroundLabel = new JLabel(backgroundImage);
+        backgroundLabel.setLayout(new GridLayout(3, 2, 10, 10)); 
+
+        backgroundLabel.add(new JLabel("Username:", SwingConstants.RIGHT));
+        usernameField = new JTextField();
+        backgroundLabel.add(usernameField);
+
+        backgroundLabel.add(new JLabel("Password:", SwingConstants.RIGHT));
+        passwordField = new JPasswordField();
+        backgroundLabel.add(passwordField);
+        
+        loginButton = new JButton("Login");
+        backgroundLabel.add(new JLabel());
+        backgroundLabel.add(loginButton);
+
+        loginButton.addActionListener(e -> authenticateUser());
+
+  
+        setContentPane(backgroundLabel);
+        setVisible(true);
+    }
+    private void authenticateUser() {
+        if (usernameField.getText().equals("orion") && new String(passwordField.getPassword()).equals("@2025")) {
+            JOptionPane.showMessageDialog(this, "Login Successful!");
+            dispose();
+            new Supermarketbill().setVisible(true);
+        } else {
+            JOptionPane.showMessageDialog(this, "Invalid Username or Password!", "Login Failed", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}
+
+//database code
+
+create database supermarket;
+use supermarket;
+
+create table orionsupermarket(itemName varchar(10), itemPrice int, itemQuantity int, customerName varchar(20), mobile int, billId int);
+ALTER TABLE orionsupermarket MODIFY COLUMN itemPrice DECIMAL(10, 2);
+ALTER TABLE orionsupermarket MODIFY COLUMN itemPrice double;
+ALTER TABLE orionsupermarket MODIFY billId VARCHAR(255);
+ALTER TABLE orionsupermarket MODIFY COLUMN mobile VARCHAR(15);
+ALTER TABLE orionsupermarket MODIFY itemName VARCHAR(100);
+
+select * from orionsupermarket;
